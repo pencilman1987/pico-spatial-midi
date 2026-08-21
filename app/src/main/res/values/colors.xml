@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="studio_ink">#FF10151C</color>
+    <color name="studio_ink_raised">#FF171E28</color>
+    <color name="studio_felt">#FF263447</color>
+    <color name="studio_felt_light">#FF32465E</color>
+    <color name="studio_ivory">#FFF2EEE5</color>
+    <color name="studio_ivory_dim">#FFC9C4B9</color>
+    <color name="studio_label_tertiary">#FF918C83</color>
+    <color name="studio_label_quaternary">#FF65707A</color>
+    <color name="studio_brass">#FFD2B46C</color>
+    <color name="studio_signal">#FF64B6AD</color>
+    <color name="studio_record">#FFD44534</color>
+    <color name="studio_divider">#33F2EEE5</color>
+</resources>

@@ -1,0 +1,44 @@
+# PicoSpatialMidi
+
+## Project purpose
+
+Native PICO Spatial version of the existing Web MIDI keyboard simulator. It runs as a Shared Space planar app and provides an offline three-octave keyboard, six synth presets, eight drum pads, metronome, transpose controls, local take recording/playback, and JSON take export.
+
+## Structure
+
+- `app/src/main/java/com/haisnap/spatialmidi/platform`: PICO Spatial activity and window-container bootstrap.
+- `app/src/main/java/com/haisnap/spatialmidi/ui`: SpatialUI screens, components, state, and theme.
+- `app/src/main/java/com/haisnap/spatialmidi/domain`: performance models and note-resolution logic.
+- `app/src/main/java/com/haisnap/spatialmidi/data`: local instrument/drum repository.
+- `app/src/main/java/com/haisnap/spatialmidi/audio`: offline Android `AudioTrack` synthesizer.
+- `.scratch`: design-to-app evidence, decisions, and workflow verification artifacts.
+- `artifacts`: emulator screenshots and runtime evidence.
+
+## Spatial architecture
+
+- PICO Spatial SDK `0.13.3`.
+- Shared Space mode through `DefaultWindowContainer`.
+- One resizable planar window (`MidiPerformanceStudio`) with a panel-local help overlay.
+- System `Material.Regular` window glass plus an opaque inner studio surface.
+- Spatial controller hover and haptic feedback are attached to the custom piano keys.
+
+## UI rules
+
+- Use PICO SpatialUI only for app UI.
+- Keep the root wrapped in `PicoTheme` and route colors through the project `ColorScheme`.
+- Do not add Android Material or Material3 components.
+- Interactive spatial elements must retain hover, focus/press indication, and controller haptics.
+
+## Commands
+
+```bash
+./gradlew testDebugUnitTest assembleDebug
+pico-cli app install ./app/build/outputs/apk/debug/app-debug.apk
+pico-cli app launch com.haisnap.spatialmidi
+```
+
+## Next evolution
+
+- Validate controller feel and audio latency on a physical PICO device.
+- Add release signing before store or production distribution.
+- If multi-user synchronization is required later, add a separate shared-session transport without coupling it to the local audio engine.
