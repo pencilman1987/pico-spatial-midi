@@ -53,6 +53,7 @@ class StudioViewModel(
             StudioEvent.TogglePlayback -> togglePlayback()
             StudioEvent.ExportTake -> exportTake()
             is StudioEvent.ExportCompleted -> _state.update { it.copy(statusMessage = "录音已保存：${event.path}") }
+            is StudioEvent.AudioError -> _state.update { it.copy(statusMessage = "音频错误：${event.message}") }
             StudioEvent.Panic -> panic()
             StudioEvent.ToggleHelp -> _state.update { it.copy(helpVisible = !it.helpVisible) }
         }
