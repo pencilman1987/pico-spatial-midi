@@ -52,6 +52,15 @@ class StudioViewModelTest {
     }
 
     @Test
+    fun `audio engine errors are visible in the studio status`() {
+        val viewModel = createViewModel()
+
+        viewModel.onEvent(StudioEvent.AudioError("输出初始化失败"))
+
+        assertEquals("音频错误：输出初始化失败", viewModel.state.value.statusMessage)
+    }
+
+    @Test
     fun `octave transpose clamps at plus and minus two octaves`() {
         val viewModel = createViewModel()
 

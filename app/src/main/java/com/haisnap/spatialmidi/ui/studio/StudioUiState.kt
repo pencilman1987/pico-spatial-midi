@@ -43,6 +43,7 @@ sealed interface StudioEvent {
     data object TogglePlayback : StudioEvent
     data object ExportTake : StudioEvent
     data class ExportCompleted(val path: String) : StudioEvent
+    data class AudioError(val message: String) : StudioEvent
     data object Panic : StudioEvent
     data object ToggleHelp : StudioEvent
 }

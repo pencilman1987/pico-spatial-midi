@@ -10,7 +10,7 @@ Native PICO Spatial version of the existing Web MIDI keyboard simulator. It runs
 - `app/src/main/java/com/haisnap/spatialmidi/ui`: SpatialUI screens, components, state, and theme.
 - `app/src/main/java/com/haisnap/spatialmidi/domain`: performance models and note-resolution logic.
 - `app/src/main/java/com/haisnap/spatialmidi/data`: local instrument/drum repository.
-- `app/src/main/java/com/haisnap/spatialmidi/audio`: offline Android `AudioTrack` synthesizer.
+- `app/src/main/java/com/haisnap/spatialmidi/audio`: offline Android `AudioTrack` synthesizer with one reusable stereo mixer session.
 - `.scratch`: design-to-app evidence, decisions, and workflow verification artifacts.
 - `artifacts`: emulator screenshots and runtime evidence.
 
@@ -33,9 +33,19 @@ Native PICO Spatial version of the existing Web MIDI keyboard simulator. It runs
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
+./gradlew assembleDebugAndroidTest
+adb install -r --no-streaming ./app/build/outputs/apk/debug/app-debug.apk
+adb install -r --no-streaming ./app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w -r -e class com.haisnap.spatialmidi.audio.NativeSynthEngineInstrumentedTest com.haisnap.spatialmidi.test/com.haisnap.spatialmidi.audio.AudioTestRunner
 pico-cli app install ./app/build/outputs/apk/debug/app-debug.apk
 pico-cli app launch com.haisnap.spatialmidi
 ```
+
+## Audio constraints
+
+- Keep a reusable stereo `AudioTrack` mixer and queue the first PCM buffer before `play()`; creating a low-latency mono track for every key can be silent on PICO audio routes.
+- Request game/music audio focus before queueing voices and surface initialization/write failures in the studio status.
+- Preserve the device instrumentation test that verifies a note starts `AudioTrack` and writes non-silent PCM frames.
 
 ## Next evolution
 

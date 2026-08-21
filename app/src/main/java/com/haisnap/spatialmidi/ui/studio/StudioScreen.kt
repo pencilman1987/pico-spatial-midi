@@ -17,7 +17,11 @@ import java.io.File
 fun StudioScreen(viewModel: StudioViewModel = viewModel(factory = StudioViewModel.Factory())) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val synth = remember { NativeSynthEngine() }
+    val synth = remember(context) {
+        NativeSynthEngine(context.applicationContext) { message ->
+            viewModel.onEvent(StudioEvent.AudioError(message))
+        }
+    }
 
     LaunchedEffect(viewModel, synth) {
         viewModel.commands.collect { command ->
