@@ -9,11 +9,11 @@ android {
     compileSdk = 35
 
     defaultConfig {
-        applicationId = "com.haisnap.spatialmidi"
+        applicationId = "com.haisnap.resonancestage3d"
         minSdk = 35
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 4
+        versionName = "1.1.2-spatial3d"
 
         testInstrumentationRunner = "com.haisnap.spatialmidi.audio.AudioTestRunner"
         ndk { abiFilters.add("arm64-v8a") }
@@ -60,6 +60,13 @@ dependencies {
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     debugImplementation(libs.androidx.ui.tooling.preview)
+}
+
+tasks.register<Copy>("packageSpatialDeviceTest") {
+    dependsOn("assembleDebug")
+    from(layout.buildDirectory.file("outputs/apk/debug/app-debug.apk"))
+    into(layout.buildDirectory.dir("outputs/apk/deviceTest"))
+    rename { "PicoSpatialMidi-3D-v1.1.2-debug.apk" }
 }
 
 configurations.all {

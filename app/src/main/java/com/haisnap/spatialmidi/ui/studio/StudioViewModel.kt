@@ -38,7 +38,10 @@ class StudioViewModel(
     private var recordStartedAt = 0L
     private var metronomeJob: Job? = null
     private var playbackJob: Job? = null
-    private var noteVisualJob: Job? = null
+    private val oneShotNoteJobs = mutableMapOf<Long, Job>()
+    private val pressedNotes = mutableMapOf<Long, PressedNote>()
+    private var nextNoteToken = 1L
+    private var nextTraceId = 1L
 
     fun onEvent(event: StudioEvent) {
         when (event) {
@@ -47,13 +50,18 @@ class StudioViewModel(
             is StudioEvent.SetBpm -> setBpm(event.value)
             is StudioEvent.ChangeOctave -> changeOctave(event.delta)
             is StudioEvent.PlayNote -> playNote(event.baseNote)
+            is StudioEvent.NoteDown -> noteDown(event.baseNote, event.pointerId, event.velocity)
+            is StudioEvent.NoteUp -> noteUp(event.pointerId)
             is StudioEvent.TriggerDrum -> triggerDrum(event.drumId)
             StudioEvent.ToggleMetronome -> toggleMetronome()
             StudioEvent.ToggleRecording -> toggleRecording()
+            StudioEvent.ConfirmNewRecording -> startRecording()
+            StudioEvent.DismissOverwriteDialog -> _state.update { it.copy(overwriteDialogVisible = false) }
             StudioEvent.TogglePlayback -> togglePlayback()
             StudioEvent.ExportTake -> exportTake()
             is StudioEvent.ExportCompleted -> _state.update { it.copy(statusMessage = "录音已保存：${event.path}") }
             is StudioEvent.AudioError -> _state.update { it.copy(statusMessage = "音频错误：${event.message}") }
+            is StudioEvent.SceneError -> _state.update { it.copy(statusMessage = "空间场景错误：${event.message}") }
             StudioEvent.Panic -> panic()
             StudioEvent.ToggleHelp -> _state.update { it.copy(helpVisible = !it.helpVisible) }
         }
@@ -76,22 +84,63 @@ class StudioViewModel(
     }
 
     private fun playNote(baseNote: Int) {
+        val token = nextNoteToken++
+        noteDown(baseNote, token, velocity = 0.72f)
+        oneShotNoteJobs[token] = viewModelScope.launch {
+            delay(360)
+            noteUp(token)
+            oneShotNoteJobs.remove(token)
+        }
+    }
+
+    private fun noteDown(baseNote: Int, pointerId: Long, velocity: Float) {
+        if (pressedNotes.containsKey(pointerId)) return
         val current = _state.value
         val resolved = resolveMidiNote(baseNote, current.transpose)
         val instrument = current.selectedInstrument ?: return
+        val trace = HarmonicTrace(
+            id = nextTraceId++,
+            note = resolved.value,
+            velocity = velocity.coerceIn(0.1f, 1f),
+            startedAtMs = clock(),
+        )
+        pressedNotes[pointerId] = PressedNote(resolved.value, trace.id)
         _commands.tryEmit(
-            PerformanceCommand.PlayNote(
+            PerformanceCommand.NoteOn(
+                token = pointerId,
                 note = resolved.value,
                 instrument = instrument.id,
                 volume = current.volume,
             ),
         )
         record(TakeEvent.Note(resolved.value, instrument.id, elapsedRecordingTime()))
-        _state.update { it.copy(activeNote = resolved.value, statusMessage = "${resolved.label} · ${instrument.name}") }
-        noteVisualJob?.cancel()
-        noteVisualJob = viewModelScope.launch {
-            delay(320)
-            _state.update { it.copy(activeNote = null) }
+        _state.update {
+            it.copy(
+                activeNotes = it.activeNotes + resolved.value,
+                harmonicTraces = (it.harmonicTraces + trace).takeLast(MAX_HARMONIC_TRACES),
+                statusMessage = "${resolved.label} · ${instrument.name}",
+            )
+        }
+    }
+
+    private fun noteUp(pointerId: Long) {
+        val pressed = pressedNotes.remove(pointerId) ?: return
+        _commands.tryEmit(PerformanceCommand.NoteOff(pointerId))
+        val releasedAt = clock()
+        _state.update { current ->
+            current.copy(
+                activeNotes = pressedNotes.values.mapTo(mutableSetOf()) { it.note },
+                harmonicTraces = current.harmonicTraces.map { trace ->
+                    if (trace.id == pressed.traceId) {
+                        trace.copy(
+                            durationMs = (releasedAt - trace.startedAtMs).coerceAtLeast(MIN_TRACE_DURATION_MS),
+                            active = false,
+                        )
+                    } else {
+                        trace
+                    }
+                },
+            )
         }
     }
 
@@ -130,7 +179,11 @@ class StudioViewModel(
     }
 
     private fun toggleRecording() {
-        if (_state.value.isRecording) stopRecording() else startRecording()
+        when {
+            _state.value.isRecording -> stopRecording()
+            _state.value.takeReady -> _state.update { it.copy(overwriteDialogVisible = true) }
+            else -> startRecording()
+        }
     }
 
     private fun startRecording() {
@@ -141,6 +194,7 @@ class StudioViewModel(
             it.copy(
                 isRecording = true,
                 isPlaying = false,
+                overwriteDialogVisible = false,
                 takeCount = 0,
                 takeDurationMs = 0,
                 statusMessage = "正在录音",
@@ -191,9 +245,17 @@ class StudioViewModel(
 
     private fun panic() {
         stopPlayback()
-        noteVisualJob?.cancel()
+        oneShotNoteJobs.values.forEach(Job::cancel)
+        oneShotNoteJobs.clear()
+        pressedNotes.clear()
         _commands.tryEmit(PerformanceCommand.StopAll)
-        _state.update { it.copy(activeNote = null, statusMessage = "全部声音已停止") }
+        _state.update {
+            it.copy(
+                activeNotes = emptySet(),
+                harmonicTraces = it.harmonicTraces.map { trace -> trace.copy(active = false) },
+                statusMessage = "全部声音已停止",
+            )
+        }
     }
 
     private fun record(event: TakeEvent) {
@@ -227,6 +289,8 @@ $body
     override fun onCleared() {
         metronomeJob?.cancel()
         playbackJob?.cancel()
+        oneShotNoteJobs.values.forEach(Job::cancel)
+        oneShotNoteJobs.clear()
         _commands.tryEmit(PerformanceCommand.StopAll)
         super.onCleared()
     }
@@ -238,5 +302,12 @@ $body
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T =
             StudioViewModel(repository, resolveMidiNote) as T
+    }
+
+    private data class PressedNote(val note: Int, val traceId: Long)
+
+    private companion object {
+        const val MAX_HARMONIC_TRACES = 12
+        const val MIN_TRACE_DURATION_MS = 90L
     }
 }

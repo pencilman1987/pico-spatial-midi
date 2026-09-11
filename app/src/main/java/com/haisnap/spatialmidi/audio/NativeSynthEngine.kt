@@ -62,8 +62,32 @@ class NativeSynthEngine(
 
     fun playNote(note: Int, instrument: InstrumentId, volume: Float) {
         requestAudioFocus()
-        enqueue(NoteVoice(note, instrument, volume.coerceIn(0f, 1f)))
+        enqueue(
+            NoteVoice(
+                token = null,
+                note = note,
+                instrument = instrument,
+                volume = volume.coerceIn(0f, 1f),
+                held = false,
+            ),
+        )
         Log.d(TAG, "Queued note=$note instrument=$instrument volume=$volume")
+    }
+
+    fun noteOn(token: Long, note: Int, instrument: InstrumentId, volume: Float) {
+        requestAudioFocus()
+        synchronized(voiceLock) {
+            voices.removeAll { it is NoteVoice && it.token == token }
+            voices += NoteVoice(token, note, instrument, volume.coerceIn(0f, 1f), held = true)
+            voiceLock.notifyAll()
+        }
+        Log.d(TAG, "Started held note token=$token note=$note instrument=$instrument")
+    }
+
+    fun noteOff(token: Long) {
+        synchronized(voiceLock) {
+            voices.filterIsInstance<NoteVoice>().filter { it.token == token }.forEach { it.release() }
+        }
     }
 
     fun playDrum(id: Int, volume: Float) {
@@ -242,24 +266,47 @@ class NativeSynthEngine(
     }
 
     private inner class NoteVoice(
+        val token: Long?,
         note: Int,
         private val instrument: InstrumentId,
         private val volume: Float,
+        private val held: Boolean,
     ) : SynthVoice {
         private val frequency = 440.0 * Math.pow(2.0, (note - 69) / 12.0)
-        private val durationSeconds = if (instrument == InstrumentId.GLASS_BELL) 1.25 else 0.72
-        private val totalFrames = (SAMPLE_RATE * durationSeconds).toInt()
+        private val oneShotSeconds = if (instrument == InstrumentId.GLASS_BELL) 1.25 else 0.72
+        private val releaseSeconds = when (instrument) {
+            InstrumentId.GLASS_BELL -> 0.95
+            InstrumentId.FELT_KEYS -> 0.55
+            else -> 0.34
+        }
+        private val releaseFrames = (SAMPLE_RATE * releaseSeconds).toInt()
+        private val maximumFrames = SAMPLE_RATE * MAX_HELD_NOTE_SECONDS
         private var frame = 0
+        private var releasedAtFrame: Int? = if (held) null else (SAMPLE_RATE * (oneShotSeconds - releaseSeconds)).toInt()
 
         override val finished: Boolean
-            get() = frame >= totalFrames
+            get() {
+                val releasedAt = releasedAtFrame
+                return frame >= maximumFrames || (releasedAt != null && frame - releasedAt >= releaseFrames)
+            }
+
+        fun release() {
+            if (releasedAtFrame == null) releasedAtFrame = frame
+        }
 
         override fun nextSample(): Double {
             if (finished) return 0.0
             val timeSeconds = frame.toDouble() / SAMPLE_RATE
+            val releasedAt = releasedAtFrame
+            val releaseGain = if (releasedAt == null) {
+                1.0
+            } else {
+                (1.0 - (frame - releasedAt).toDouble() / releaseFrames).coerceIn(0.0, 1.0)
+            }
             frame += 1
             return instrumentSample(instrument, frequency, timeSeconds) *
-                noteEnvelope(timeSeconds, durationSeconds, instrument) *
+                noteAttackAndBodyEnvelope(timeSeconds, instrument) *
+                releaseGain *
                 volume * 0.42
         }
     }
@@ -329,21 +376,20 @@ class NativeSynthEngine(
         }
     }
 
-    private fun noteEnvelope(t: Double, duration: Double, instrument: InstrumentId): Double {
+    private fun noteAttackAndBodyEnvelope(t: Double, instrument: InstrumentId): Double {
         val attack = when (instrument) {
             InstrumentId.FELT_KEYS -> 0.026
             InstrumentId.DRAWBAR_888 -> 0.04
             else -> 0.012
         }
-        val release = when (instrument) {
-            InstrumentId.GLASS_BELL -> 0.95
-            InstrumentId.FELT_KEYS -> 0.55
-            else -> 0.34
-        }
         val attackGain = (t / attack).coerceIn(0.0, 1.0)
-        val releaseStart = (duration - release).coerceAtLeast(attack)
-        val releaseGain = if (t < releaseStart) 1.0 else ((duration - t) / release).coerceIn(0.0, 1.0)
-        return attackGain * releaseGain * exp(-0.75 * t)
+        val bodyDecay = when (instrument) {
+            InstrumentId.DRAWBAR_888 -> exp(-0.08 * t)
+            InstrumentId.MIDNIGHT_BASS -> exp(-0.32 * t)
+            InstrumentId.GLASS_BELL -> exp(-0.72 * t)
+            else -> exp(-0.5 * t)
+        }
+        return attackGain * bodyDecay
     }
 
     private fun instrumentSample(instrument: InstrumentId, frequency: Double, t: Double): Double =
@@ -386,6 +432,7 @@ class NativeSynthEngine(
         private const val IDLE_TIMEOUT_FRAMES = SAMPLE_RATE / 2
         private const val RETRY_DELAY_MS = 120L
         private const val AUDIBLE_THRESHOLD = 0.0005
+        private const val MAX_HELD_NOTE_SECONDS = 20
 
         private val AUDIO_ATTRIBUTES = AudioAttributes.Builder()
             .setUsage(AudioAttributes.USAGE_GAME)

@@ -13,22 +13,25 @@
 
 ## APK
 
-Debug APK 位于：
+实机测试 APK 位于：
 
-`app/build/outputs/apk/debug/app-debug.apk`
+`app/build/outputs/apk/deviceTest/PicoSpatialMidi-3D-v1.1.2-debug.apk`
+
+该构建使用独立包名 `com.haisnap.resonancestage3d`，不会覆盖同一设备上的旧 MIDI 或乐谱应用。
 
 ## 安装和启动
 
 ```bash
-pico-cli app install ./app/build/outputs/apk/debug/app-debug.apk
-pico-cli app launch com.haisnap.spatialmidi
+./gradlew packageSpatialDeviceTest
+pico-cli app install ./app/build/outputs/apk/deviceTest/PicoSpatialMidi-3D-v1.1.2-debug.apk
+pico-cli app launch com.haisnap.resonancestage3d --activity com.haisnap.spatialmidi.platform.LaunchActivity
 ```
 
 也可以使用 ADB：
 
 ```bash
-adb install -r ./app/build/outputs/apk/debug/app-debug.apk
-adb shell am start -n com.haisnap.spatialmidi/.platform.LaunchActivity
+adb install -r ./app/build/outputs/apk/deviceTest/PicoSpatialMidi-3D-v1.1.2-debug.apk
+adb shell am start -n com.haisnap.resonancestage3d/com.haisnap.spatialmidi.platform.LaunchActivity
 ```
 
 APK 目前使用 debug 签名，适合模拟器和真机侧载测试；如需上架或对外发布，还需配置正式签名。

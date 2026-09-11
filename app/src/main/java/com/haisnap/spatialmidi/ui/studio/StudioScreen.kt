@@ -29,6 +29,10 @@ fun StudioScreen(viewModel: StudioViewModel = viewModel(factory = StudioViewMode
                 is PerformanceCommand.PlayNote -> {
                     synth.playNote(command.note, command.instrument, command.volume)
                 }
+                is PerformanceCommand.NoteOn -> {
+                    synth.noteOn(command.token, command.note, command.instrument, command.volume)
+                }
+                is PerformanceCommand.NoteOff -> synth.noteOff(command.token)
                 is PerformanceCommand.PlayDrum -> synth.playDrum(command.drumId, command.volume)
                 is PerformanceCommand.PlayMetronome -> synth.playMetronome(command.accent, command.volume)
                 PerformanceCommand.StopAll -> synth.allNotesOff()

@@ -2,7 +2,7 @@
 
 ## Project purpose
 
-Native PICO Spatial version of the existing Web MIDI keyboard simulator. It runs as a Shared Space planar app and provides an offline three-octave keyboard, six synth presets, eight drum pads, metronome, transpose controls, local take recording/playback, and JSON take export.
+Native PICO Spatial version of the existing Web MIDI keyboard simulator. It runs as a Shared Space volumetric app and provides an offline three-octave 3D keyboard, six synth presets, eight drum pads, metronome, transpose controls, local take recording/playback, and JSON take export.
 
 ## Structure
 
@@ -18,7 +18,7 @@ Native PICO Spatial version of the existing Web MIDI keyboard simulator. It runs
 
 - PICO Spatial SDK `0.13.3`.
 - Shared Space mode through `DefaultWindowContainer`.
-- One resizable planar window (`MidiPerformanceStudio`) with a panel-local help overlay.
+- One uniformly resizable volumetric window (`ResonanceStage3DDeviceTest`) with a panel-local help overlay.
 - System `Material.Regular` window glass plus an opaque inner studio surface.
 - Spatial controller hover and haptic feedback are attached to the custom piano keys.
 
@@ -33,12 +33,13 @@ Native PICO Spatial version of the existing Web MIDI keyboard simulator. It runs
 
 ```bash
 ./gradlew testDebugUnitTest assembleDebug
+./gradlew packageSpatialDeviceTest
 ./gradlew assembleDebugAndroidTest
-adb install -r --no-streaming ./app/build/outputs/apk/debug/app-debug.apk
+adb install -r --no-streaming ./app/build/outputs/apk/deviceTest/PicoSpatialMidi-3D-v1.1.2-debug.apk
 adb install -r --no-streaming ./app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-adb shell am instrument -w -r -e class com.haisnap.spatialmidi.audio.NativeSynthEngineInstrumentedTest com.haisnap.spatialmidi.test/com.haisnap.spatialmidi.audio.AudioTestRunner
-pico-cli app install ./app/build/outputs/apk/debug/app-debug.apk
-pico-cli app launch com.haisnap.spatialmidi
+adb shell am instrument -w -r -e class com.haisnap.spatialmidi.audio.NativeSynthEngineInstrumentedTest com.haisnap.resonancestage3d.test/com.haisnap.spatialmidi.audio.AudioTestRunner
+pico-cli app install ./app/build/outputs/apk/deviceTest/PicoSpatialMidi-3D-v1.1.2-debug.apk
+pico-cli app launch com.haisnap.resonancestage3d --activity com.haisnap.spatialmidi.platform.LaunchActivity
 ```
 
 ## Audio constraints

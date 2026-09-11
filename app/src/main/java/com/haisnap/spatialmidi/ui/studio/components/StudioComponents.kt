@@ -2,9 +2,6 @@ package com.haisnap.spatialmidi.ui.studio.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -16,34 +13,30 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.zIndex
 import com.haisnap.spatialmidi.domain.model.DrumPad
 import com.haisnap.spatialmidi.ui.studio.StudioEvent
 import com.haisnap.spatialmidi.ui.studio.StudioUiState
+import com.haisnap.spatialmidi.ui.studio.scene.ResonanceKeyboardScene
 import com.pico.spatial.ui.design.Button
 import com.pico.spatial.ui.design.ButtonDefaults
 import com.pico.spatial.ui.design.PicoTheme
 import com.pico.spatial.ui.design.Slider
 import com.pico.spatial.ui.design.Text
-import com.pico.spatial.ui.foundation.haptic.controllerHapticFeedback
-import com.pico.spatial.ui.foundation.hover.spatialHoverEffect
-
-private const val MIN_NOTE = 48
-private const val MAX_NOTE = 84
+import com.pico.spatial.ui.design.windows.AlertDialog
+import com.pico.spatial.ui.design.windows.Sheet
+import com.pico.spatial.ui.foundation.layout.depth
 
 @Composable
 fun StudioContent(
@@ -64,12 +57,17 @@ fun StudioContent(
             LowerDeck(state, onEvent, Modifier.height(224.dp))
         }
 
-        if (state.helpVisible) {
-            HelpPanel(
-                onClose = { onEvent(StudioEvent.ToggleHelp) },
-                modifier = Modifier.align(Alignment.TopEnd).width(420.dp).padding(18.dp).zIndex(20f),
-            )
-        }
+    }
+
+    if (state.helpVisible) {
+        HelpSheet(onClose = { onEvent(StudioEvent.ToggleHelp) })
+    }
+
+    if (state.overwriteDialogVisible) {
+        NewRecordingDialog(
+            onConfirm = { onEvent(StudioEvent.ConfirmNewRecording) },
+            onDismiss = { onEvent(StudioEvent.DismissOverwriteDialog) },
+        )
     }
 }
 
@@ -92,7 +90,7 @@ private fun StudioHeader(state: StudioUiState, onEvent: (StudioEvent) -> Unit) {
         }
         Column(modifier = Modifier.weight(1f)) {
             Text("PICO SHARED SPACE INSTRUMENT", style = PicoTheme.typography.labelSmall, color = PicoTheme.colorScheme.alert)
-            Text("MIDI 演奏台", style = PicoTheme.typography.headlineMedium, color = PicoTheme.colorScheme.labelPrimary)
+            Text("共振琴场 3D 实机版", style = PicoTheme.typography.headlineMedium, color = PicoTheme.colorScheme.labelPrimary)
         }
         Column(horizontalAlignment = Alignment.End) {
             Text(
@@ -102,7 +100,7 @@ private fun StudioHeader(state: StudioUiState, onEvent: (StudioEvent) -> Unit) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text("Shared Space · Native Spatial APK", style = PicoTheme.typography.labelSmall, color = PicoTheme.colorScheme.labelTertiary)
+            Text("Shared Space · Volumetric · 3D Build 1.1.2", style = PicoTheme.typography.labelSmall, color = PicoTheme.colorScheme.labelTertiary)
         }
         Button(onClick = { onEvent(StudioEvent.Panic) }) {
             Text("停止全部", color = PicoTheme.colorScheme.labelPrimary)
@@ -211,94 +209,22 @@ private fun PianoSection(state: StudioUiState, onEvent: (StudioEvent) -> Unit, m
     StudioPanel(modifier = modifier.fillMaxWidth(), contentPadding = 14) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Column {
-                Text("THREE-OCTAVE PERFORMANCE SURFACE", style = PicoTheme.typography.labelSmall, color = PicoTheme.colorScheme.alert)
-                Text("主键盘", style = PicoTheme.typography.titleLarge, color = PicoTheme.colorScheme.labelPrimary)
+                Text("RESONANCE STAGE · 3D PERFORMANCE FIELD", style = PicoTheme.typography.labelSmall, color = PicoTheme.colorScheme.alert)
+                Text("三维主键盘", style = PicoTheme.typography.titleLarge, color = PicoTheme.colorScheme.labelPrimary)
             }
-            Text("C3 ───────────────── C6", style = PicoTheme.typography.labelSmall, color = PicoTheme.colorScheme.labelSecondary)
+            Text("音高 → X · 力度 → Y · 时间 → −Z", style = PicoTheme.typography.labelSmall, color = PicoTheme.colorScheme.labelSecondary)
         }
-        Spacer(Modifier.height(10.dp))
-        PianoKeyboard(state, onEvent, Modifier.fillMaxWidth().weight(1f))
-    }
-}
-
-@Composable
-private fun PianoKeyboard(state: StudioUiState, onEvent: (StudioEvent) -> Unit, modifier: Modifier = Modifier) {
-    val notes = (MIN_NOTE..MAX_NOTE).toList()
-    val whiteNotes = notes.filterNot(::isBlackKey)
-    val blackNotes = notes.filter(::isBlackKey)
-    BoxWithConstraints(modifier = modifier) {
-        val gap = 3.dp
-        val whiteWidth = (maxWidth - gap * (whiteNotes.size - 1)) / whiteNotes.size
-        val blackWidth = whiteWidth * 0.64f
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            horizontalArrangement = Arrangement.spacedBy(gap),
-            verticalAlignment = Alignment.Bottom,
-        ) {
-            whiteNotes.forEach { baseNote ->
-                val sounding = baseNote + state.transpose
-                PianoKey(
-                    active = state.activeNote == sounding,
-                    black = false,
-                    label = if (sounding % 12 == 0 || state.activeNote == sounding) noteName(sounding) else null,
-                    onClick = { onEvent(StudioEvent.PlayNote(baseNote)) },
-                    modifier = Modifier.width(whiteWidth).fillMaxHeight(),
-                )
-            }
-        }
-        blackNotes.forEach { baseNote ->
-            val whiteBefore = notes.count { it < baseNote && !isBlackKey(it) }
-            val x = whiteWidth * whiteBefore + gap * (whiteBefore - 1).coerceAtLeast(0) - blackWidth / 2
-            val sounding = baseNote + state.transpose
-            PianoKey(
-                active = state.activeNote == sounding,
-                black = true,
-                label = if (state.activeNote == sounding) noteName(sounding) else null,
-                onClick = { onEvent(StudioEvent.PlayNote(baseNote)) },
-                modifier = Modifier
-                    .offset(x = x)
-                    .width(blackWidth)
-                    .fillMaxHeight(0.62f)
-                    .zIndex(4f),
+        Spacer(Modifier.height(6.dp))
+        val context = LocalContext.current
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth().weight(1f)) {
+            val fitScale = (maxWidth.value / 1180f).coerceIn(0.72f, 1.14f)
+            ResonanceKeyboardScene(
+                state = state,
+                onEvent = onEvent,
+                fitScale = fitScale,
+                context = context,
+                modifier = Modifier.fillMaxSize().depth(520.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun PianoKey(
-    active: Boolean,
-    black: Boolean,
-    label: String?,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    interactionSource: MutableInteractionSource = remember { MutableInteractionSource() },
-) {
-    val shape = RoundedCornerShape(bottomStart = 10.dp, bottomEnd = 10.dp)
-    val containerColor = when {
-        active && black -> PicoTheme.colorScheme.alert
-        active -> PicoTheme.colorScheme.interaction
-        black -> PicoTheme.colorScheme.fillPrimary
-        else -> PicoTheme.colorScheme.fillLight
-    }
-    val contentColor = if (black) PicoTheme.colorScheme.labelPrimary else PicoTheme.colorScheme.fillPrimary
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .spatialHoverEffect()
-            .clickable(
-                interactionSource = interactionSource,
-                indication = LocalIndication.current,
-                onClick = onClick,
-            )
-            .controllerHapticFeedback(interactionSource = interactionSource)
-            .background(containerColor)
-            .border(1.dp, PicoTheme.colorScheme.dividerLine, shape)
-            .padding(bottom = 12.dp),
-        contentAlignment = Alignment.BottomCenter,
-    ) {
-        if (label != null) {
-            Text(label, style = PicoTheme.typography.labelSmall, color = contentColor, textAlign = TextAlign.Center)
         }
     }
 }
@@ -405,34 +331,61 @@ private fun Stat(label: String, value: String) {
 }
 
 @Composable
-private fun HelpPanel(onClose: () -> Unit, modifier: Modifier = Modifier) {
-    StudioPanel(modifier, contentPadding = 18) {
-        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-            Column {
-                Text("QUICK GUIDE", style = PicoTheme.typography.labelSmall, color = PicoTheme.colorScheme.alert)
-                Text("如何演奏", style = PicoTheme.typography.titleLarge, color = PicoTheme.colorScheme.labelPrimary)
+private fun HelpSheet(onClose: () -> Unit) {
+    Sheet(
+        onDismissRequest = onClose,
+        title = {
+            Text("如何演奏共振琴场", style = PicoTheme.typography.titleLarge, color = PicoTheme.colorScheme.labelPrimary)
+        },
+        bottom = {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Button(onClick = onClose) { Text("知道了", color = PicoTheme.colorScheme.labelPrimary) }
             }
-            Button(onClick = onClose) { Text("关闭", color = PicoTheme.colorScheme.labelPrimary) }
-        }
-        Spacer(Modifier.height(16.dp))
+        },
+    ) {
         Text(
-            "1 · 使用控制器指向琴键并点击，触发低延迟本地合成音。",
+            "1 · 指向三维琴键并按住：琴键下沉，声音持续；松开后进入释放尾音。",
             style = PicoTheme.typography.bodyMedium,
             color = PicoTheme.colorScheme.labelSecondary,
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "2 · 鼓垫、节拍器和录音均在设备本地运行，不依赖网络。",
+            "2 · 音符轨迹向空间深处延伸：左右代表音高，高度代表力度，深度代表时间。",
             style = PicoTheme.typography.bodyMedium,
             color = PicoTheme.colorScheme.labelSecondary,
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            "3 · 若有声音持续，可随时点击“停止全部”。",
+            "3 · 鼓垫、节拍器、录音与 JSON 导出均在设备本地完成；异常时可点“停止全部”。",
             style = PicoTheme.typography.bodyMedium,
             color = PicoTheme.colorScheme.labelSecondary,
         )
     }
+}
+
+@Composable
+private fun NewRecordingDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = {
+            Text("开始新的录音？", style = PicoTheme.typography.titleLarge, color = PicoTheme.colorScheme.labelPrimary)
+        },
+        content = {
+            Text("当前 Take 将被新的录音替换。建议先保存 JSON。", color = PicoTheme.colorScheme.labelSecondary)
+        },
+        buttons = {
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                Button(onClick = onDismiss) { Text("取消", color = PicoTheme.colorScheme.labelPrimary) }
+                Spacer(Modifier.size(8.dp))
+                Button(
+                    onClick = onConfirm,
+                    colors = ButtonDefaults.buttonColors(containerColor = PicoTheme.colorScheme.error),
+                ) {
+                    Text("替换并录音", color = PicoTheme.colorScheme.labelPrimary)
+                }
+            }
+        },
+    )
 }
 
 @Composable
@@ -450,11 +403,4 @@ private fun StudioPanel(
             .padding(contentPadding.dp),
         content = content,
     )
-}
-
-private fun isBlackKey(note: Int): Boolean = Math.floorMod(note, 12) in setOf(1, 3, 6, 8, 10)
-
-private fun noteName(note: Int): String {
-    val names = listOf("C", "C♯", "D", "D♯", "E", "F", "F♯", "G", "G♯", "A", "A♯", "B")
-    return "${names[Math.floorMod(note, 12)]}${Math.floorDiv(note, 12) - 1}"
 }

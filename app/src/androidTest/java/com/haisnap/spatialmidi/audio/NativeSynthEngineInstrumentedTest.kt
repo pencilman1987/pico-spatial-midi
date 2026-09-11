@@ -1,5 +1,6 @@
 package com.haisnap.spatialmidi.audio
 
+import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.haisnap.spatialmidi.domain.model.InstrumentId
@@ -15,6 +16,8 @@ class NativeSynthEngineInstrumentedTest {
     fun noteWritesAudibleStereoPcmWithoutAudioErrors() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val errors = CopyOnWriteArrayList<String>()
+        val activityScenario = ActivityScenario.launch(AudioFocusTestActivity::class.java)
+        InstrumentationRegistry.getInstrumentation().waitForIdleSync()
         val engine = NativeSynthEngine(context) { errors += it }
 
         try {
@@ -34,6 +37,7 @@ class NativeSynthEngineInstrumentedTest {
             assertEquals(null, diagnostics.lastError)
         } finally {
             engine.close()
+            activityScenario.close()
         }
     }
 }
